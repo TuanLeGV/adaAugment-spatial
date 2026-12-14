@@ -118,6 +118,7 @@ balance_factor = 1.
 reward_norm = batch_Normalization()
 
 def train_first_epoch(net, agent):
+    net = net.cuda()
     net.eval()
     for i, data in enumerate(train_loader, 0):
         idx, inputs, labels = data
