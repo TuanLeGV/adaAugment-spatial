@@ -345,6 +345,103 @@ def CutoutDefault(img, v):  # [0, 60] => percentage: [0, 0.2]
 cutout = TransformT('Cutout',
                     lambda img, l: CutoutDefault(img, int_parameter(l, img.size[0] * min_max_vals.cutout.max)))
 
+################## start-Tuan- 3 Continuous Spatial Erasing Functions (NEW) ##################
+
+def _continuous_cutout_impl(pil_img, level, alpha=0.5):
+    """
+    Continuous Cutout: Tỷ lệ diện tích xóa S_erase = alpha * m * (W * H)
+    với m = level / PARAMETER_MAX in [0, 1].
+    """
+    m = float_parameter(level, 1.0)
+    if m <= 0.0:
+        return pil_img
+    w, h = pil_img.size
+    cut_ratio = np.sqrt(alpha * m)
+    cut_w = int(w * cut_ratio)
+    cut_h = int(h * cut_ratio)
+    if cut_w <= 0 or cut_h <= 0:
+        return pil_img
+
+    cx = np.random.randint(0, w)
+    cy = np.random.randint(0, h)
+    x0 = max(0, cx - cut_w // 2)
+    y0 = max(0, cy - cut_h // 2)
+    x1 = min(w, x0 + cut_w)
+    y1 = min(h, y0 + cut_h)
+
+    img = pil_img.copy()
+    ImageDraw.Draw(img).rectangle((x0, y0, x1, y1), (0, 0, 0))
+    return img
+
+
+continuous_cutout = TransformT('ContinuousCutout', _continuous_cutout_impl)
+
+
+def _continuous_gridmask_impl(pil_img, level, beta=0.6):
+    """
+    Continuous GridMask: Mật độ che phủ lưới r = beta * m, chu kỳ lưới d ngẫu nhiên.
+    """
+    m = float_parameter(level, 1.0)
+    if m <= 0.0:
+        return pil_img
+    w, h = pil_img.size
+    d = np.random.randint(max(4, min(w, h) // 8), max(6, min(w, h) // 3))
+    r = beta * m
+    l_mask = int(d * r)
+    if l_mask <= 0:
+        return pil_img
+
+    delta_x = np.random.randint(0, d)
+    delta_y = np.random.randint(0, d)
+
+    mask = np.ones((h, w), dtype=np.uint8)
+    for y in range(-d + delta_y, h, d):
+        for x in range(-d + delta_x, w, d):
+            y0, y1 = max(0, y), min(h, y + l_mask)
+            x0, x1 = max(0, x), min(w, x + l_mask)
+            if y1 > y0 and x1 > x0:
+                mask[y0:y1, x0:x1] = 0
+
+    img_np = np.array(pil_img)
+    if img_np.ndim == 3:
+        img_np = img_np * mask[:, :, None]
+    else:
+        img_np = img_np * mask
+    return Image.fromarray(img_np)
+
+
+continuous_gridmask = TransformT('ContinuousGridMask', _continuous_gridmask_impl)
+
+
+def _continuous_has_impl(pil_img, level, grid_size=4, gamma=0.5):
+    """
+    Continuous Hide-and-Seek (HaS): Chia lưới SxS, xác suất ẩn mỗi ô p_hide = gamma * m.
+    """
+    m = float_parameter(level, 1.0)
+    if m <= 0.0:
+        return pil_img
+    p_hide = gamma * m
+    w, h = pil_img.size
+    cell_w = w / grid_size
+    cell_h = h / grid_size
+
+    img = pil_img.copy()
+    draw = ImageDraw.Draw(img)
+    for i in range(grid_size):
+        for j in range(grid_size):
+            if random.random() < p_hide:
+                x0 = int(round(i * cell_w))
+                y0 = int(round(j * cell_h))
+                x1 = int(round((i + 1) * cell_w))
+                y1 = int(round((j + 1) * cell_h))
+                draw.rectangle((x0, y0, x1, y1), (0, 0, 0))
+    return img
+
+
+continuous_has = TransformT('ContinuousHaS', _continuous_has_impl)
+
+
+#################end-Tuan-#################################################################
 
 blend_images = None
 
@@ -360,268 +457,53 @@ def blend(img1, v):
 
 sample_pairing = TransformT('SamplePairing', blend)
 
+#################start-Tuan-####
+BASE_14_TRANSFORMS = [
+    identity,
+    auto_contrast,
+    equalize,
+    rotate,
+    solarize,
+    color,
+    posterize,
+    contrast,
+    brightness,
+    sharpness,
+    shear_x,
+    shear_y,
+    translate_x,
+    translate_y
+]
 
 def set_augmentation_space(augmentation_space, num_strengths, custom_augmentation_space_augs=None):
     global ALL_TRANSFORMS, min_max_vals, PARAMETER_MAX
     assert num_strengths > 0
     PARAMETER_MAX = num_strengths - 1
-    if 'wide' in augmentation_space:
-        min_max_vals = MinMaxVals(
-            shear=MinMax(.0, .99),
-            translate=MinMax(0, 32),
-            rotate=MinMax(0, 135),
-            solarize=MinMax(0, 256),
-            posterize=MinMax(2, 8),
-            enhancer=MinMax(.01, 2.),
-            cutout=MinMax(.0, .6),
-        )
-    elif ('uniaug' in augmentation_space) or ('randaug' in augmentation_space):
-        min_max_vals = MinMaxVals(
-            posterize=MinMax(4, 8),
-            translate=MinMax(0, 14.4)
-        )
-    elif 'fixmirror' in augmentation_space:
-        min_max_vals = MinMaxVals(
-            posterize=MinMax(4, 8),
-            enhancer=MinMax(0., .9)
-        )
-    elif 'fiximagenet' in augmentation_space:
-        min_max_vals = MinMaxVals(
-            posterize=MinMax(4, 8),
-            translate=MinMax(0, 70)
-        )
-    elif 'fix' in augmentation_space:
-        min_max_vals = MinMaxVals(
-            posterize=MinMax(4, 8)
-        )
-    elif 'ohl' in augmentation_space:
-        assert PARAMETER_MAX == 2
-        min_max_vals = MinMaxVals(
-            shear=MinMax(.1, .3),
-            translate=MinMax(5, 14),
-            rotate=MinMax(10, 30),
-            solarize=MinMax(26, 179),
-            posterize=MinMax(4, 7),
-            enhancer=MinMax(1.3, 1.9),
-            cutout=MinMax(.0, .6),
-        )
-    else:
-        min_max_vals = MinMaxVals()
+    min_max_vals = MinMaxVals()
 
-    if 'xlong' in augmentation_space:
-        ALL_TRANSFORMS = [
-            identity,
-            auto_contrast,
-            equalize,
-            rotate,
-            solarize,
-            color,
-            posterize,
-            contrast,
-            brightness,
-            sharpness,
-            shear_x,
-            shear_y,
-            translate_x,
-            translate_y,
-            blur,
-            invert,
-            flip_lr,
-            flip_ud,
-            cutout,
-            crop_bilinear,
-            contour,
-            detail,
-            edge_enhance,
-            sharpen,
-            max_,
-            min_,
-            median,
-            gaussian
+    # 4 Kịch bản thực nghiệm đối chứng
+    if augmentation_space == 'spatial_cutout':
+        # Exp 2: 14 phép gốc + Continuous Cutout (15 ops)
+        ALL_TRANSFORMS = BASE_14_TRANSFORMS + [continuous_cutout]
+    elif augmentation_space == 'spatial_gridmask':
+        # Exp 3: 14 phép gốc + Continuous GridMask (15 ops)
+        ALL_TRANSFORMS = BASE_14_TRANSFORMS + [continuous_gridmask]
+    elif augmentation_space == 'spatial_full':
+        # Exp 4: 14 phép gốc + Continuous Cutout + GridMask + HaS (17 ops)
+        ALL_TRANSFORMS = BASE_14_TRANSFORMS + [
+            continuous_cutout,
+            continuous_gridmask,
+            continuous_has
         ]
-    elif 'rasubsetof' in augmentation_space:
-        r = re.findall(r'rasubsetof(\d+)', augmentation_space)
-        assert len(r) == 1
-        ALL_TRANSFORMS = random.sample(ALL_TRANSFORMS, int(r[0]))
-        print(f"Subsampled {len(ALL_TRANSFORMS)} augs: {ALL_TRANSFORMS}")
-    elif 'fixmirror' in augmentation_space:
-        ALL_TRANSFORMS = [
-            identity,
-            auto_contrast,
-            equalize,
-            rotate,
-            solarize,
-            mirrored_color,  # enhancer
-            posterize,
-            mirrored_contrast,  # enhancer
-            mirrored_brightness,  # enhancer
-            mirrored_sharpness,  # enhancer
-            shear_x,
-            shear_y,
-            translate_x,
-            translate_y
-        ]
-    elif 'long' in augmentation_space:
-        ALL_TRANSFORMS = [
-            identity,
-            auto_contrast,
-            equalize,
-            rotate,
-            solarize,
-            color,
-            posterize,
-            contrast,
-            brightness,
-            sharpness,
-            shear_x,
-            shear_y,
-            translate_x,
-            translate_y,
-            # sample_pairing,
-            blur,
-            invert,
-            flip_lr,
-            flip_ud,
-            cutout
-        ]
-    elif 'uniaug' in augmentation_space:
-        ALL_TRANSFORMS = [
-            identity,
-            shear_x,
-            shear_y,
-            translate_x,
-            translate_y,
-            rotate,
-            auto_contrast,
-            invert,  # only uniaug
-            equalize,
-            solarize,
-            posterize,
-            contrast,
-            color,
-            brightness,
-            sharpness,
-            cutout  # only uniaug
-        ]
-    elif 'autoaug_paper' in augmentation_space:
-        ALL_TRANSFORMS = [
-            shear_x,
-            shear_y,
-            translate_x,
-            translate_y,
-            rotate,
-            auto_contrast,
-            invert,
-            equalize,
-            solarize,
-            posterize,
-            contrast,
-            color,
-            brightness,
-            sharpness,
-            cutout,
-            sample_pairing
-        ]
-    elif 'full' in augmentation_space:
-        ALL_TRANSFORMS = [
-            flip_lr,
-            flip_ud,
-            auto_contrast,
-            equalize,
-            invert,
-            rotate,
-            posterize,
-            crop_bilinear,
-            solarize,
-            color,
-            contrast,
-            brightness,
-            sharpness,
-            shear_x,
-            shear_y,
-            translate_x,
-            translate_y,
-            cutout,
-            blur,
-            smooth
-        ]
-    elif 'ohl' in augmentation_space:
-        ALL_TRANSFORMS = [
-            shear_x,  # ok
-            shear_y,  # ok
-            translate_x,  # ok
-            translate_y,  # ok
-            rotate,  # ok
-            ohl_color,  # nok
-            posterize,  # ok
-            solarize,  # ok
-            contrast,  # ok
-            sharpness,  # ok
-            brightness,  # ok
-            auto_contrast,
-            equalize,
-            invert
-        ]
-    elif 'custom' in augmentation_space:
-        assert custom_augmentation_space_augs is not None
-
-        custom_augmentation_space_augs_mapping = {
-            'identity': identity,
-            'auto_contrast': auto_contrast,
-            'equalize': equalize,
-            'rotate': rotate,
-            'solarize': solarize,
-            'color': color,
-            'posterize': posterize,
-            'contrast': contrast,
-            'brightness': brightness,
-            'sharpness': sharpness,
-            'shear_x': shear_x,
-            'shear_y': shear_y,
-            'translate_x': translate_x,
-            'translate_y': translate_y,
-            # sample_pairing,
-            'blur': blur,
-            'invert': invert,
-            'flip_lr': flip_lr,
-            'flip_ud': flip_ud,
-            'cutout': cutout,
-            'crop_bilinear': crop_bilinear,
-            'contour': contour,
-            'detail': detail,
-            'edge_enhance': edge_enhance,
-            'sharpen': sharpen,
-            'max_': max_,
-            'min_': min_,
-            'median': median,
-            'gaussian': gaussian
-        }
-        ALL_TRANSFORMS = []
-        ALL_TRANSFORMS += [
-            custom_augmentation_space_augs_mapping[aug] for aug in custom_augmentation_space_augs
-        ]
-        print("CUSTOM Augs set to:", ALL_TRANSFORMS)
     else:
+        # Exp 1 (Baseline): 14 phép biến đổi gốc của AdaAugment
         if 'standard' not in augmentation_space:
             raise ValueError(f"Unknown search space {augmentation_space}")
-        ALL_TRANSFORMS = [
-            identity,
-            auto_contrast,
-            equalize,
-            rotate,  # extra coin-flip
-            solarize,
-            color,  # enhancer
-            posterize,
-            contrast,  # enhancer
-            brightness,  # enhancer
-            sharpness,  # enhancer
-            shear_x,  # extra coin-flip
-            shear_y,  # extra coin-flip
-            translate_x,  # extra coin-flip
-            translate_y  # extra coin-flip
-        ]
+        ALL_TRANSFORMS = list(BASE_14_TRANSFORMS)
+
 
 set_augmentation_space('fixed_standard', 31)
+#################end-Tuan-####
 
 
 def apply_augmentation(aug_idx, m, img):
