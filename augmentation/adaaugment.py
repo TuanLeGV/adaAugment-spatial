@@ -2,11 +2,11 @@ import numpy as np
 import re
 from PIL import ImageOps, ImageEnhance, ImageFilter, Image, ImageDraw
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Union
 
 
-@dataclass
+@dataclass(frozen=True)
 class MinMax:
     min: Union[float, int]
     max: Union[float, int]
