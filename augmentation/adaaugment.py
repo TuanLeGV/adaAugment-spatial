@@ -346,7 +346,6 @@ def CutoutDefault(img, v):  # [0, 60] => percentage: [0, 0.2]
 cutout = TransformT('Cutout',
                     lambda img, l: CutoutDefault(img, int_parameter(l, img.size[0] * min_max_vals.cutout.max)))
 
-################## start-Tuan- 3 Continuous Spatial Erasing Functions (NEW) ##################
 # Màu trung bình CIFAR-10 (khớp với Normalize trong organize_transform.py)
 CIFAR10_FILL_COLOR = (125, 123, 114)
 
@@ -356,10 +355,10 @@ def _get_fill_color(pil_img):
         return CIFAR10_FILL_COLOR
     return 0
 
-def _continuous_cutout_impl(pil_img, level, alpha=0.25):
+
+def _continuous_cutout_impl(pil_img, level, alpha=0.5):
     """
-    Continuous Cutout (cải tiến):
-    alpha=0.25 => ở m=1.0, lỗ xóa tối đa ~16x16 (25% diện tích ảnh 32x32).
+    Continuous Cutout: S_erase = alpha * m * (W * H), m = level / PARAMETER_MAX.
     """
     m = float_parameter(level, 1.0)
     if m <= 0.0:
@@ -386,10 +385,9 @@ def _continuous_cutout_impl(pil_img, level, alpha=0.25):
 continuous_cutout = TransformT('ContinuousCutout', _continuous_cutout_impl)
 
 
-def _continuous_gridmask_impl(pil_img, level, beta=0.5):
+def _continuous_gridmask_impl(pil_img, level, beta=0.6):
     """
-    Continuous GridMask (cải tiến):
-    Cố định d phù hợp ảnh nhỏ 32x32 và dùng màu trung bình CIFAR-10 thay vì đen thuần.
+    Continuous GridMask: mật độ che phủ lưới r = beta * m, chu kỳ d phù hợp ảnh 32x32.
     """
     m = float_parameter(level, 1.0)
     if m <= 0.0:
@@ -426,10 +424,9 @@ def _continuous_gridmask_impl(pil_img, level, beta=0.5):
 continuous_gridmask = TransformT('ContinuousGridMask', _continuous_gridmask_impl)
 
 
-def _continuous_has_impl(pil_img, level, grid_size=4, gamma=0.35):
+def _continuous_has_impl(pil_img, level, grid_size=4, gamma=0.5):
     """
-    Continuous Hide-and-Seek (cải tiến):
-    gamma=0.35 => tránh xóa quá nửa ảnh khi m cao.
+    Continuous Hide-and-Seek (HaS): chia lưới SxS, xác suất ẩn mỗi ô p_hide = gamma * m.
     """
     m = float_parameter(level, 1.0)
     if m <= 0.0:
@@ -455,7 +452,7 @@ def _continuous_has_impl(pil_img, level, grid_size=4, gamma=0.35):
 
 continuous_has = TransformT('ContinuousHaS', _continuous_has_impl)
 
-#################end-Tuan-#################################################################
+################# end-Tuan- ##############################################################
 
 blend_images = None
 
@@ -471,7 +468,7 @@ def blend(img1, v):
 
 sample_pairing = TransformT('SamplePairing', blend)
 
-#################start-Tuan-####
+################# start-Tuan- ####
 BASE_14_TRANSFORMS = [
     identity,
     auto_contrast,
@@ -489,35 +486,28 @@ BASE_14_TRANSFORMS = [
     translate_y
 ]
 
+SPATIAL_OPS = {
+    'spatial_cutout': [continuous_cutout],
+    'spatial_gridmask': [continuous_gridmask],
+    'spatial_has': [continuous_has],
+    'spatial_full': [continuous_cutout, continuous_gridmask, continuous_has],
+}
+
+
 def set_augmentation_space(augmentation_space, num_strengths, custom_augmentation_space_augs=None):
     global ALL_TRANSFORMS, min_max_vals, PARAMETER_MAX
     assert num_strengths > 0
     PARAMETER_MAX = num_strengths - 1
     min_max_vals = MinMaxVals()
 
-    # 4 Kịch bản thực nghiệm đối chứng
-    if augmentation_space == 'spatial_cutout':
-        # Exp 2: 14 phép gốc + Continuous Cutout (15 ops)
-        ALL_TRANSFORMS = BASE_14_TRANSFORMS + [continuous_cutout]
-    elif augmentation_space == 'spatial_gridmask':
-        # Exp 3: 14 phép gốc + Continuous GridMask (15 ops)
-        ALL_TRANSFORMS = BASE_14_TRANSFORMS + [continuous_gridmask]
-    elif augmentation_space == 'spatial_full':
-        # Exp 4: 14 phép gốc + Continuous Cutout + GridMask + HaS (17 ops)
-        ALL_TRANSFORMS = BASE_14_TRANSFORMS + [
-            continuous_cutout,
-            continuous_gridmask,
-            continuous_has
-        ]
-    else:
-        # Exp 1 (Baseline): 14 phép biến đổi gốc của AdaAugment
-        if 'standard' not in augmentation_space:
-            raise ValueError(f"Unknown search space {augmentation_space}")
-        ALL_TRANSFORMS = list(BASE_14_TRANSFORMS)
+    # Kiểm tra tên không gian hợp lệ; AdaAugment luôn lấy mẫu từ 14 phép gốc
+    if augmentation_space not in SPATIAL_OPS and 'standard' not in augmentation_space:
+        raise ValueError(f"Unknown search space {augmentation_space}")
+    ALL_TRANSFORMS = list(BASE_14_TRANSFORMS)
 
 
 set_augmentation_space('fixed_standard', 31)
-#################end-Tuan-####
+################# end-Tuan- ####
 
 
 def apply_augmentation(aug_idx, m, img):
@@ -530,7 +520,6 @@ def num_augmentations():
 #################Start-Tuan-####
 class AdaAugment:
     def __init__(self, M):
-        # Đọc ngưỡng kẹp Mag từ biến môi trường (tùy chọn)
         mag_min = float(os.environ.get('AUG_MAG_MIN', 0.0))
         mag_max = float(os.environ.get('AUG_MAG_MAX', 1.0))
         M_eff = max(mag_min, min(mag_max, M))
@@ -541,5 +530,20 @@ class AdaAugment:
     def __call__(self, img):
         img = self.op.pil_transformer(1., self.level)(img)
         return img
+
+class SpatialErasing:
+    """
+    Áp dụng đúng 1 phép xóa không gian động lên 100% ảnh (chạy trên ảnh PIL trước ToTensor).
+    """
+    def __init__(self, space, M):
+        self.ops = SPATIAL_OPS[space]
+        mag_min = float(os.environ.get('AUG_MAG_MIN', 0.0))
+        mag_max = float(os.environ.get('AUG_MAG_MAX', 1.0))
+        M_eff = max(mag_min, min(mag_max, M))
+        self.level = min(int(PARAMETER_MAX * M_eff) + 1, PARAMETER_MAX)
+
+    def __call__(self, img):
+        op = random.choice(self.ops)
+        return op.pil_transformer(1., self.level)(img)    
 #################end-Tuan-####
     
