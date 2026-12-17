@@ -76,9 +76,12 @@ For further information, please check [CIFAR home page].
 !mkdir -p ./data
 !sed -i 's/epoch: 300/epoch: 2/g’ confs/resnet18.yaml
 !cat confs/resnet18.yaml
+
+!AUG_SPACE=spatial_full AUG_MAG_MIN=0.45 AUG_MAG_MAX=0.75 python train.py --conf confs/resnet18.yaml --dataset CIFAR10 --dataset_path ./data/cifar-10-batches-py --cutout_length 0 --gpus 0 | tee /kaggle/working/exp4_spatial_full.txt
+
 ```
 
-### GD3: Kích hoạt chạy ngầm. Sau khi chạy GD2 xong thì xoá ô code đã chạy của giai đoạn để đảm bảo trên kaggle chỉ còn code 3 cell của GD2
+### GD3: Kích hoạt chạy ngầm. Sau khi chạy GD2 xong thì xoá ô code đã chạy của GD2 để đảm bảo trên kaggle chỉ còn code 3 cell của GD1
 
 ```+ Nhấn nút Stop Session ở góc trên bên phải (cạnh chữ GPU) để giải phóng tài nguyên phiên tương tác.
   + Nhấn nút Save Version ở góc trên cùng bên phải màn hình.
