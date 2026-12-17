@@ -23,6 +23,8 @@ For further information, please check [CIFAR home page].
 
 ## Step get code and run in Kaggle
 
+### GD1: Chuẩn bị Kaggle: create -> notebook -> Setting -> Accelerator -> GPT T4x2
+
 ### GD1: Thiết lập 3 ô code (Cells) chuẩn trong Notebook với tập dữ liệu CIFAR10
 
 #### Cell 1: Kéo mã nguồn từ GitHub và cài thư viện pytorch-gradual-warmup-lr
