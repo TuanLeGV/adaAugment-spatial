@@ -50,14 +50,20 @@ For further information, please check [CIFAR home page].
 
 ```
 
-#### Cell 3: Lệnh chạy huấn luyện Kịch bản, thay <spatial> bằng 1 trong 4 giá trị tương ứng 4 kịch bản như bên dưới (ví dụ AUG_SPACE=spatial_cutout) và đổi tên file output (exp4_spatial_full.txt):
-
-    full- 17 phép biến đổi: spatial_full,
-    baseline-14 phép gốc: standard,
-    Ablation 1 - Continuous Cutout: spatial_cutout, Ablation 2 - Continuous GridMask: spatial_gridmask
+#### Cell 3: Lệnh chạy huấn luyện Kịch bản,copy lần lượt từng kịch bản vào cell 3 để chạy
 
 ```bash
-!AUG_SPACE=<spatial> python train.py --conf confs/resnet18.yaml --dataset CIFAR10 --dataset_path ./data/cifar-10-batches-py --cutout_length 0 --gpus 0 | tee /kaggle/working/exp4_spatial_full.txt
+# Exp 1: Baseline (14 phép biến đổi gốc, không kẹp Mag)
+!AUG_SPACE=standard AUG_MAG_MIN=0.0 AUG_MAG_MAX=1.0 python train.py --conf confs/resnet18.yaml --dataset CIFAR10 --dataset_path ./data/cifar-10-batches-py --cutout_length 0 --gpus 0 | tee /kaggle/working/exp1_baseline.txt
+
+# Exp 2: Baseline + Continuous Cutout (tắt double-erasing, kẹp Mag [0.35, 0.75])
+!AUG_SPACE=spatial_cutout AUG_MAG_MIN=0.35 AUG_MAG_MAX=0.75 python train.py --conf confs/resnet18.yaml --dataset CIFAR10 --dataset_path ./data/cifar-10-batches-py --cutout_length 0 --gpus 0 | tee /kaggle/working/exp2_cutout.txt
+
+# Exp 3: Baseline + Continuous GridMask (tắt double-erasing, kẹp Mag [0.35, 0.75])
+!AUG_SPACE=spatial_gridmask AUG_MAG_MIN=0.35 AUG_MAG_MAX=0.75 python train.py --conf confs/resnet18.yaml --dataset CIFAR10 --dataset_path ./data/cifar-10-batches-py --cutout_length 0 --gpus 0 | tee /kaggle/working/exp3_gridmask.txt
+
+# Exp 4: Baseline + Full Spatial (Cutout + GridMask + HaS, kẹp Mag [0.45, 0.75])
+!AUG_SPACE=spatial_full AUG_MAG_MIN=0.45 AUG_MAG_MAX=0.75 python train.py --conf confs/resnet18.yaml --dataset CIFAR10 --dataset_path ./data/cifar-10-batches-py --cutout_length 0 --gpus 0 | tee /kaggle/working/exp4_spatial_full.txt
 ```
 
 ### GD2:Chạy kiểm tra nhanh (Smoke Test) trước khi kích hoạt chạy ngầm 300 epochs

@@ -22,7 +22,10 @@ def make_magnitude_transform(magnitude, cutout_length):
         transforms.Normalize(mean=[x / 255.0 for x in [125.3, 123.0, 113.9]],
                              std=[x / 255.0 for x in [63.0, 62.1, 66.7]]),
     ]
-    if cutout_length > 0:
+    # Chỉ gắn thêm Cutout cố định ở cuối cho baseline ('standard'),
+    # tránh xóa ảnh 2 lần (double-erasing) ở các kịch bản spatial_*
+    use_extra_cutout = (AUG_SPACE == 'standard') or (os.environ.get('FORCE_EXTRA_CUTOUT', '0') == '1')
+    if cutout_length > 0 and use_extra_cutout:
         transform_list.append(Cutout(1, cutout_length))
     return transforms.Compose(transform_list)
 

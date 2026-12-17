@@ -4,6 +4,7 @@ from PIL import ImageOps, ImageEnhance, ImageFilter, Image, ImageDraw
 import random
 from dataclasses import dataclass, field
 from typing import Union
+import os
 
 
 @dataclass(frozen=True)
@@ -346,19 +347,27 @@ cutout = TransformT('Cutout',
                     lambda img, l: CutoutDefault(img, int_parameter(l, img.size[0] * min_max_vals.cutout.max)))
 
 ################## start-Tuan- 3 Continuous Spatial Erasing Functions (NEW) ##################
+# Màu trung bình CIFAR-10 (khớp với Normalize trong organize_transform.py)
+CIFAR10_FILL_COLOR = (125, 123, 114)
 
-def _continuous_cutout_impl(pil_img, level, alpha=0.5):
+
+def _get_fill_color(pil_img):
+    if pil_img.mode == 'RGB':
+        return CIFAR10_FILL_COLOR
+    return 0
+
+def _continuous_cutout_impl(pil_img, level, alpha=0.25):
     """
-    Continuous Cutout: Tỷ lệ diện tích xóa S_erase = alpha * m * (W * H)
-    với m = level / PARAMETER_MAX in [0, 1].
+    Continuous Cutout (cải tiến):
+    alpha=0.25 => ở m=1.0, lỗ xóa tối đa ~16x16 (25% diện tích ảnh 32x32).
     """
     m = float_parameter(level, 1.0)
     if m <= 0.0:
         return pil_img
     w, h = pil_img.size
     cut_ratio = np.sqrt(alpha * m)
-    cut_w = int(w * cut_ratio)
-    cut_h = int(h * cut_ratio)
+    cut_w = int(round(w * cut_ratio))
+    cut_h = int(round(h * cut_ratio))
     if cut_w <= 0 or cut_h <= 0:
         return pil_img
 
@@ -370,52 +379,57 @@ def _continuous_cutout_impl(pil_img, level, alpha=0.5):
     y1 = min(h, y0 + cut_h)
 
     img = pil_img.copy()
-    ImageDraw.Draw(img).rectangle((x0, y0, x1, y1), (0, 0, 0))
+    ImageDraw.Draw(img).rectangle((x0, y0, x1, y1), fill=_get_fill_color(img))
     return img
 
 
 continuous_cutout = TransformT('ContinuousCutout', _continuous_cutout_impl)
 
 
-def _continuous_gridmask_impl(pil_img, level, beta=0.6):
+def _continuous_gridmask_impl(pil_img, level, beta=0.5):
     """
-    Continuous GridMask: Mật độ che phủ lưới r = beta * m, chu kỳ lưới d ngẫu nhiên.
+    Continuous GridMask (cải tiến):
+    Cố định d phù hợp ảnh nhỏ 32x32 và dùng màu trung bình CIFAR-10 thay vì đen thuần.
     """
     m = float_parameter(level, 1.0)
     if m <= 0.0:
         return pil_img
     w, h = pil_img.size
-    d = np.random.randint(max(4, min(w, h) // 8), max(6, min(w, h) // 3))
+    d_min = max(4, min(w, h) // 6)
+    d_max = max(d_min + 1, min(w, h) // 2)
+    d = np.random.randint(d_min, d_max)
     r = beta * m
-    l_mask = int(d * r)
+    l_mask = int(round(d * r))
     if l_mask <= 0:
         return pil_img
 
     delta_x = np.random.randint(0, d)
     delta_y = np.random.randint(0, d)
 
-    mask = np.ones((h, w), dtype=np.uint8)
+    mask = np.ones((h, w), dtype=bool)
     for y in range(-d + delta_y, h, d):
         for x in range(-d + delta_x, w, d):
             y0, y1 = max(0, y), min(h, y + l_mask)
             x0, x1 = max(0, x), min(w, x + l_mask)
             if y1 > y0 and x1 > x0:
-                mask[y0:y1, x0:x1] = 0
+                mask[y0:y1, x0:x1] = False
 
-    img_np = np.array(pil_img)
+    img_np = np.array(pil_img).copy()
+    fill_val = np.array(_get_fill_color(pil_img), dtype=img_np.dtype)
     if img_np.ndim == 3:
-        img_np = img_np * mask[:, :, None]
+        img_np[~mask] = fill_val
     else:
-        img_np = img_np * mask
+        img_np[~mask] = 0
     return Image.fromarray(img_np)
 
 
 continuous_gridmask = TransformT('ContinuousGridMask', _continuous_gridmask_impl)
 
 
-def _continuous_has_impl(pil_img, level, grid_size=4, gamma=0.5):
+def _continuous_has_impl(pil_img, level, grid_size=4, gamma=0.35):
     """
-    Continuous Hide-and-Seek (HaS): Chia lưới SxS, xác suất ẩn mỗi ô p_hide = gamma * m.
+    Continuous Hide-and-Seek (cải tiến):
+    gamma=0.35 => tránh xóa quá nửa ảnh khi m cao.
     """
     m = float_parameter(level, 1.0)
     if m <= 0.0:
@@ -427,6 +441,7 @@ def _continuous_has_impl(pil_img, level, grid_size=4, gamma=0.5):
 
     img = pil_img.copy()
     draw = ImageDraw.Draw(img)
+    fill_col = _get_fill_color(img)
     for i in range(grid_size):
         for j in range(grid_size):
             if random.random() < p_hide:
@@ -434,12 +449,11 @@ def _continuous_has_impl(pil_img, level, grid_size=4, gamma=0.5):
                 y0 = int(round(j * cell_h))
                 x1 = int(round((i + 1) * cell_w))
                 y1 = int(round((j + 1) * cell_h))
-                draw.rectangle((x0, y0, x1, y1), (0, 0, 0))
+                draw.rectangle((x0, y0, x1, y1), fill=fill_col)
     return img
 
 
 continuous_has = TransformT('ContinuousHaS', _continuous_has_impl)
-
 
 #################end-Tuan-#################################################################
 
@@ -513,12 +527,19 @@ def apply_augmentation(aug_idx, m, img):
 def num_augmentations():
     return len(ALL_TRANSFORMS)
 
-
+#################Start-Tuan-####
 class AdaAugment:
     def __init__(self, M):
+        # Đọc ngưỡng kẹp Mag từ biến môi trường (tùy chọn)
+        mag_min = float(os.environ.get('AUG_MAG_MIN', 0.0))
+        mag_max = float(os.environ.get('AUG_MAG_MAX', 1.0))
+        M_eff = max(mag_min, min(mag_max, M))
+
         self.op = random.choices(ALL_TRANSFORMS, k=1)[0]
-        self.level = min(int(PARAMETER_MAX * M)+1, PARAMETER_MAX)
-        
-    def __call__(self, img) :
+        self.level = min(int(PARAMETER_MAX * M_eff) + 1, PARAMETER_MAX)
+
+    def __call__(self, img):
         img = self.op.pil_transformer(1., self.level)(img)
         return img
+#################end-Tuan-####
+    
