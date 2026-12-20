@@ -21,7 +21,7 @@ The datasets can be directly downloaded at [CIFAR-10] and [CIFAR-100].
 
 For further information, please check [CIFAR home page].
 
-## Step get code and run in Kaggle
+## Step get code and run in Kaggle cho dữ liệu CIFAR-10
 
 ### GD1: Chuẩn bị Kaggle: create -> notebook -> Setting -> Accelerator -> GPT T4x2
 

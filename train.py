@@ -69,6 +69,31 @@ elif args.dataset == 'CIFAR100':
     trainset = CIFAR100(args.dataset_path, train=True, fine_label=True, transform=transform, aug=args.aug)
     testset = CIFAR100(args.dataset_path, train=False, fine_label=True, transform=transform_test)
 
+################# start-Tuan- ####
+train_ratio = float(os.environ.get('TRAIN_RATIO', 1.0))
+
+if train_ratio < 1.0:
+    # Hỗ trợ cả torchvision (targets) lẫn Dataset.py của repo (labels)
+    if hasattr(trainset, 'targets'):
+        targets = np.array(trainset.targets)
+    elif hasattr(trainset, 'labels'):
+        targets = np.array(trainset.labels)
+    else:
+        raise AttributeError("trainset không có thuộc tính 'targets' hoặc 'labels' để lọc phân tầng.")
+
+    rng = np.random.RandomState(42)
+    selected_indices = []
+    for cls in np.unique(targets):
+        cls_indices = np.where(targets == cls)[0]
+        n_keep = int(round(len(cls_indices) * train_ratio))
+        chosen = rng.choice(cls_indices, size=n_keep, replace=False)
+        selected_indices.extend(chosen.tolist())
+
+    rng.shuffle(selected_indices)
+    trainset = Subset(trainset, selected_indices)
+    print(f"[INFO] TRAIN_RATIO={train_ratio} -> Dùng {len(trainset)} ảnh train (stratified, seed=42).")
+################# end-Tuan- ####
+
 train_loader=DataLoader(dataset=trainset, batch_size=cfg['batch'], shuffle=True, num_workers=8, pin_memory=True)
 test_loader=DataLoader(dataset=testset, batch_size=cfg['batch'], shuffle=False, num_workers=8, pin_memory=True)
 start_epoch = 0
