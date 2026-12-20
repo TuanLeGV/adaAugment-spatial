@@ -71,10 +71,14 @@ elif args.dataset == 'CIFAR100':
     testset = CIFAR100(args.dataset_path, train=False, fine_label=True, transform=transform_test)
 
 ################# start-Tuan- ####
+class AdaAugmentSubset(Subset):
+    def __getattr__(self, name):
+        # Chuyển tiếp các phương thức/thuộc tính tùy chỉnh (set_MAGNITUDE, labels, ...) về dataset gốc
+        return getattr(self.dataset, name)
+
 train_ratio = float(os.environ.get('TRAIN_RATIO', 1.0))
 
 if train_ratio < 1.0:
-    # Hỗ trợ cả torchvision (targets) lẫn Dataset.py của repo (labels)
     if hasattr(trainset, 'targets'):
         targets = np.array(trainset.targets)
     elif hasattr(trainset, 'labels'):
@@ -91,7 +95,7 @@ if train_ratio < 1.0:
         selected_indices.extend(chosen.tolist())
 
     rng.shuffle(selected_indices)
-    trainset = Subset(trainset, selected_indices)
+    trainset = AdaAugmentSubset(trainset, selected_indices)
     print(f"[INFO] TRAIN_RATIO={train_ratio} -> Dùng {len(trainset)} ảnh train (stratified, seed=42).")
 ################# end-Tuan- ####
 
