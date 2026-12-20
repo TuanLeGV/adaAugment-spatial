@@ -73,8 +73,13 @@ elif args.dataset == 'CIFAR100':
 ################# start-Tuan- ####
 class AdaAugmentSubset(Subset):
     def __getattr__(self, name):
-        # Chuyển tiếp các phương thức/thuộc tính tùy chỉnh (set_MAGNITUDE, labels, ...) về dataset gốc
         return getattr(self.dataset, name)
+
+    def __setattr__(self, name, value):
+        if name in ('dataset', 'indices'):
+            super().__setattr__(name, value)
+        else:
+            setattr(self.dataset, name, value)
 
 train_ratio = float(os.environ.get('TRAIN_RATIO', 1.0))
 
