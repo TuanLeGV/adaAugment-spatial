@@ -136,20 +136,21 @@ class CIFAR100(Dataset):
         return len(self.data)
 
 def load_CIFAR_100(root, train=True):
+    ################# start-Tuan- ####
     if train:
-        filename = root + 'my_train'
+        filename = os.path.join(root, 'train')
     else:
-        filename = root + 'test'
- 
+        filename = os.path.join(root, 'test')
+    ################# end-Tuan- ####
     with open(filename, 'rb')as f:
         datadict = pickle.load(f,encoding='bytes')
  
         if train:
             # [50000, 32, 32, 3]
-            X = datadict['data']
-            filename_list = datadict['filenames']
+            X = datadict[b'data']
+            filename_list = datadict[b'filenames']
             X = X.reshape(50000, 3, 32, 32).transpose(0,2,3,1)
-            Y = datadict['labels']
+            Y = datadict[b'fine_labels']
             Y = np.array(Y)
             return X, Y, filename_list
         else:
