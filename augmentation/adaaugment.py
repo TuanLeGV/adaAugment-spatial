@@ -525,7 +525,7 @@ class AdaAugment:
         # M_eff = max(mag_min, min(mag_max, M))
 
         self.op = random.choices(ALL_TRANSFORMS, k=1)[0]
-        self.level = min(int(PARAMETER_MAX * M_eff) + 1, PARAMETER_MAX)
+        self.level = min(int(PARAMETER_MAX * M) + 1, PARAMETER_MAX)
 
     def __call__(self, img):
         img = self.op.pil_transformer(1., self.level)(img)
