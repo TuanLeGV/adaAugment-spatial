@@ -520,9 +520,9 @@ def num_augmentations():
 #################Start-Tuan-####
 class AdaAugment:
     def __init__(self, M):
-        mag_min = float(os.environ.get('AUG_MAG_MIN', 0.0))
-        mag_max = float(os.environ.get('AUG_MAG_MAX', 1.0))
-        M_eff = max(mag_min, min(mag_max, M))
+        # mag_min = float(os.environ.get('AUG_MAG_MIN', 0.0))
+        # mag_max = float(os.environ.get('AUG_MAG_MAX', 1.0))
+        # M_eff = max(mag_min, min(mag_max, M))
 
         self.op = random.choices(ALL_TRANSFORMS, k=1)[0]
         self.level = min(int(PARAMETER_MAX * M_eff) + 1, PARAMETER_MAX)

@@ -62,7 +62,7 @@ For further information, please check [CIFAR home page].
 !AUG_SPACE=spatial_cutout AUG_MAG_MIN=0.45 AUG_MAG_MAX=0.75 python train.py --conf confs/resnet18.yaml --dataset CIFAR100 --dataset_path ./data/cifar-100-python --cutout_length 0 --gpus 0 | tee /kaggle/working/exp2_cutout_cifar100.txt
 
 # Exp 3: Baseline + Continuous GridMask động
-!AUG_SPACE=spatial_gridmask AUG_MAG_MIN=0.45 AUG_MAG_MAX=0.75 python train.py --conf confs/resnet18.yaml --dataset CIFAR100 --dataset_path ./data/cifar-100-python- --cutout_length 0 --gpus 0 | tee /kaggle/working/exp3_gridmask_cifar100.txt
+!AUG_SPACE=spatial_gridmask AUG_MAG_MIN=0.45 AUG_MAG_MAX=0.75 python train.py --conf confs/resnet18.yaml --dataset CIFAR100 --dataset_path ./data/cifar-100-python --cutout_length 0 --gpus 0 | tee /kaggle/working/exp3_gridmask_cifar100.txt
 
 # Exp 4: Baseline + Continuous Hide-and-Seek (HaS) động
 !AUG_SPACE=spatial_has AUG_MAG_MIN=0.45 AUG_MAG_MAX=0.75 python train.py --conf confs/resnet18.yaml --dataset CIFAR100 --dataset_path ./data/cifar-100-python --cutout_length 0 --gpus 0 | tee /kaggle/working/exp4_haS_cifar100.txt
